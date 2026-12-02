@@ -1,0 +1,60 @@
+# Merging to main deploys what environments/prod.bicepparam declares.
+trigger:
+  batch: true
+  branches:
+    include: [main]
+
+pool:
+  vmImage: ubuntu-latest
+
+variables:
+  - group: madar-platform-prod # containerEnvironmentId, registryName, registryResourceGroup, logAnalyticsWorkspaceId
+  - group: madar-prod # entraClientId (an identifier, not a secret)
+
+stages:
+  - stage: validate
+    jobs:
+      - job: build
+        steps:
+          - script: |
+              set -euo pipefail
+              url="$(System.CollectionUri)$(System.TeamProjectId)/_apis/git/repositories/$(Build.Repository.ID)/pullRequests/$(System.PullRequest.PullRequestId)/workitems?api-version=7.1"
+              linked=$(curl --fail --silent --show-error --header "Authorization: Bearer $SYSTEM_ACCESSTOKEN" "$url" | jq .count)
+              if [ "$linked" -eq 0 ]; then
+                echo "##vso[task.logissue type=error]Link this pull request to its Azure Boards work item."
+                exit 1
+              fi
+            displayName: Check linked work item
+            condition: and(succeeded(), eq(variables['Build.Reason'], 'PullRequest'))
+            env:
+              SYSTEM_ACCESSTOKEN: $(System.AccessToken)
+
+          - script: |
+              set -euo pipefail
+              az bicep build --file main.bicep --stdout > /dev/null
+              az bicep build-params --file environments/prod.bicepparam --stdout > /dev/null
+            displayName: Check infrastructure
+
+  - stage: deploy
+    condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'))
+    jobs:
+      - deployment: deploy
+        environment: prod
+        strategy:
+          runOnce:
+            deploy:
+              steps:
+                - checkout: self
+                - task: AzureCLI@2
+                  displayName: Deploy
+                  inputs:
+                    azureSubscription: madar-prod
+                    scriptType: bash
+                    scriptLocation: inlineScript
+                    inlineScript: bash pipelines/deploy.sh rg-madar-prod environments/prod.bicepparam
+                  env:
+                    ENTRA_CLIENT_ID: $(entraClientId)
+                    CONTAINER_ENVIRONMENT_ID: $(containerEnvironmentId)
+                    REGISTRY_NAME: $(registryName)
+                    REGISTRY_RESOURCE_GROUP: $(registryResourceGroup)
+                    LOG_ANALYTICS_WORKSPACE_ID: $(logAnalyticsWorkspaceId)
