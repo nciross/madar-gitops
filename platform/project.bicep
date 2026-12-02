@@ -1,0 +1,80 @@
+extension microsoftGraphV1
+
+param location string
+param name string
+param displayName string
+param environment string
+param appRoles string[]
+param defaultDomain string
+param logAnalyticsWorkspaceId string
+
+var registrationName = '${name}-${environment}'
+var scopeName = 'access_as_user'
+var identifierUri = 'api://${tenant().tenantId}/${registrationName}'
+
+// Single sign-on. A public client with PKCE: no client secret exists.
+resource registration 'Microsoft.Graph/applications@v1.0' = {
+  uniqueName: 'madar-${registrationName}'
+  displayName: environment == 'prod' ? displayName : '${displayName} (${environment})'
+  signInAudience: 'AzureADMyOrg'
+  identifierUris: [identifierUri]
+  spa: { redirectUris: ['https://ca-${registrationName}.${defaultDomain}'] }
+  api: {
+    requestedAccessTokenVersion: 2
+    oauth2PermissionScopes: [
+      {
+        id: guid(registrationName, scopeName)
+        value: scopeName
+        type: 'User'
+        isEnabled: true
+        adminConsentDisplayName: 'Use ${displayName}'
+        adminConsentDescription: 'Lets the signed-in user use ${displayName}.'
+        userConsentDisplayName: 'Use ${displayName}'
+        userConsentDescription: 'Lets you use ${displayName}.'
+      }
+    ]
+  }
+  appRoles: [for role in appRoles: {
+    id: guid(registrationName, role)
+    value: role
+    displayName: role
+    description: role
+    allowedMemberTypes: ['User']
+    isEnabled: true
+  }]
+}
+
+resource enterpriseApplication 'Microsoft.Graph/servicePrincipals@v1.0' = {
+  appId: registration.appId
+}
+
+resource vault 'Microsoft.KeyVault/vaults@2023-07-01' = {
+  name: 'kv-${uniqueString(resourceGroup().id, name, environment)}'
+  location: location
+  properties: {
+    tenantId: tenant().tenantId
+    sku: { family: 'A', name: 'standard' }
+    enableRbacAuthorization: true
+    enableSoftDelete: true
+    enablePurgeProtection: true
+    softDeleteRetentionInDays: 90
+  }
+}
+
+resource auditLog 'Microsoft.Insights/diagnosticSettings@2021-05-01-preview' = {
+  name: 'audit'
+  scope: vault
+  properties: {
+    workspaceId: logAnalyticsWorkspaceId
+    logs: [{ categoryGroup: 'audit', enabled: true }]
+  }
+}
+
+output vaultName string = vault.name
+
+@description('What the project needs to know about itself. Identifiers only, no secret.')
+output tags object = {
+  keyVaultUri: vault.properties.vaultUri
+  entraClientId: registration.appId
+  entraScope: '${identifierUri}/${scopeName}'
+}

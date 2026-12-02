@@ -14,82 +14,38 @@ param imageTag string
 @description('The pipeline first runs with false, migrates the database, then runs with true.')
 param deployApp bool = true
 
-@description('Microsoft Entra application (client) ID. Not a secret.')
-param entraClientId string
-
-param containerEnvironmentId string
-param registryName string
-param registryResourceGroup string
-param logAnalyticsWorkspaceId string
 param location string = resourceGroup().location
 
-var keyVaultSecretsUserRoleId = '4633458b-17de-408a-b874-0445c86b69e6'
-var image = '${registryName}.azurecr.io/${appName}:${imageTag}'
+// Created by the Madar platform, with the app registration, the database role and all permissions.
+resource identity 'Microsoft.ManagedIdentity/userAssignedIdentities@2023-01-31' existing = {
+  name: 'id-${appName}-${environment}'
+}
+
+// Addresses and public identifiers the platform published on the identity. None is a secret.
+var platform = identity.tags
+var image = '${platform.registry}/${appName}:${imageTag}'
 var settings = [
-  { name: 'KeyVault__Uri', value: vault.properties.vaultUri }
+  { name: 'KeyVault__Uri', value: platform.keyVaultUri }
+  { name: 'AZURE_TOKEN_CREDENTIALS', value: 'ManagedIdentityCredential' }
   { name: 'AZURE_CLIENT_ID', value: identity.properties.clientId }
   { name: 'AzureAd__TenantId', value: tenant().tenantId }
-  { name: 'AzureAd__ClientId', value: entraClientId }
+  { name: 'AzureAd__ClientId', value: platform.entraClientId }
+  { name: 'AzureAd__Scope', value: platform.entraScope }
+  {
+    name: 'ConnectionStrings__appdb'
+    value: 'Host=${platform.databaseHost};Database=${platform.databaseName};Username=${identity.name};SSL Mode=VerifyFull'
+  }
   { name: 'ASPNETCORE_FORWARDEDHEADERS_ENABLED', value: 'true' }
 ]
-var registries = [{ server: '${registryName}.azurecr.io', identity: identity.id }]
+var registries = [{ server: platform.registry, identity: identity.id }]
 var resources = { cpu: json('0.25'), memory: '0.5Gi' }
-
-resource identity 'Microsoft.ManagedIdentity/userAssignedIdentities@2023-01-31' = {
-  name: 'id-${appName}-${environment}'
-  location: location
-}
-
-resource vault 'Microsoft.KeyVault/vaults@2023-07-01' = {
-  name: 'kv-${uniqueString(resourceGroup().id, appName, environment)}'
-  location: location
-  properties: {
-    tenantId: tenant().tenantId
-    sku: { family: 'A', name: 'standard' }
-    enableRbacAuthorization: true
-    enableSoftDelete: true
-    enablePurgeProtection: true
-    softDeleteRetentionInDays: 90
-  }
-}
-
-// The application can read secrets and nothing else.
-resource readSecrets 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
-  name: guid(vault.id, identity.id, keyVaultSecretsUserRoleId)
-  scope: vault
-  properties: {
-    principalId: identity.properties.principalId
-    principalType: 'ServicePrincipal'
-    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', keyVaultSecretsUserRoleId)
-  }
-}
-
-resource auditLog 'Microsoft.Insights/diagnosticSettings@2021-05-01-preview' = {
-  name: 'audit'
-  scope: vault
-  properties: {
-    workspaceId: logAnalyticsWorkspaceId
-    logs: [
-      { categoryGroup: 'audit', enabled: true }
-    ]
-  }
-}
-
-module pullImages 'modules/registry-pull.bicep' = {
-  name: 'pull-${appName}-${environment}'
-  scope: az.resourceGroup(registryResourceGroup)
-  params: {
-    registryName: registryName
-    principalId: identity.properties.principalId
-  }
-}
 
 resource migration 'Microsoft.App/jobs@2024-03-01' = {
   name: 'job-${appName}-${environment}'
   location: location
   identity: { type: 'UserAssigned', userAssignedIdentities: { '${identity.id}': {} } }
   properties: {
-    environmentId: containerEnvironmentId
+    environmentId: platform.containerEnvironmentId
     configuration: {
       triggerType: 'Manual'
       manualTriggerConfig: { parallelism: 1, replicaCompletionCount: 1 }
@@ -101,7 +57,6 @@ resource migration 'Microsoft.App/jobs@2024-03-01' = {
       containers: [{ name: 'migrate', image: image, args: ['migrate'], env: settings, resources: resources }]
     }
   }
-  dependsOn: [pullImages, readSecrets]
 }
 
 resource app 'Microsoft.App/containerApps@2024-03-01' = if (deployApp) {
@@ -109,7 +64,7 @@ resource app 'Microsoft.App/containerApps@2024-03-01' = if (deployApp) {
   location: location
   identity: { type: 'UserAssigned', userAssignedIdentities: { '${identity.id}': {} } }
   properties: {
-    environmentId: containerEnvironmentId
+    environmentId: platform.containerEnvironmentId
     configuration: {
       ingress: { external: true, targetPort: 8080, allowInsecure: false }
       registries: registries
@@ -130,9 +85,7 @@ resource app 'Microsoft.App/containerApps@2024-03-01' = if (deployApp) {
       scale: { minReplicas: environment == 'prod' ? 1 : 0, maxReplicas: 3 }
     }
   }
-  dependsOn: [pullImages, readSecrets]
 }
 
-output keyVaultName string = vault.name
 output appName string = 'ca-${appName}-${environment}'
 output migrationJobName string = migration.name

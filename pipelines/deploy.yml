@@ -7,10 +7,6 @@ trigger:
 pool:
   vmImage: ubuntu-latest
 
-variables:
-  - group: madar-platform-prod # containerEnvironmentId, registryName, registryResourceGroup, logAnalyticsWorkspaceId
-  - group: madar-prod # entraClientId (an identifier, not a secret)
-
 stages:
   - stage: validate
     jobs:
@@ -32,8 +28,27 @@ stages:
           - script: |
               set -euo pipefail
               az bicep build --file main.bicep --stdout > /dev/null
+              az bicep build --file platform/main.bicep --stdout > /dev/null
               az bicep build-params --file environments/prod.bicepparam --stdout > /dev/null
             displayName: Check infrastructure
+
+  - stage: platform
+    condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'))
+    jobs:
+      - deployment: platform
+        environment: platform
+        strategy:
+          runOnce:
+            deploy:
+              steps:
+                - checkout: self
+                - task: AzureCLI@2
+                  displayName: Update the platform
+                  inputs:
+                    azureSubscription: madar-platform
+                    scriptType: bash
+                    scriptLocation: inlineScript
+                    inlineScript: bash platform/deploy.sh westeurope
 
   - stage: deploy
     condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'))
@@ -52,9 +67,3 @@ stages:
                     scriptType: bash
                     scriptLocation: inlineScript
                     inlineScript: bash pipelines/deploy.sh rg-madar-prod environments/prod.bicepparam
-                  env:
-                    ENTRA_CLIENT_ID: $(entraClientId)
-                    CONTAINER_ENVIRONMENT_ID: $(containerEnvironmentId)
-                    REGISTRY_NAME: $(registryName)
-                    REGISTRY_RESOURCE_GROUP: $(registryResourceGroup)
-                    LOG_ANALYTICS_WORKSPACE_ID: $(logAnalyticsWorkspaceId)

@@ -1,0 +1,9 @@
+[
+  {
+    "name": "madar",
+    "displayName": "Madar",
+    "schema": "madar",
+    "environment": "prod",
+    "appRoles": ["Madar.Admin"]
+  }
+]
