@@ -12,6 +12,26 @@ stages:
     jobs:
       - job: build
         steps:
+          - checkout: self
+            fetchDepth: 0 # the secret scan reads the whole history
+
+          # Fails when a password, key or token is in the code or in its history. gitleaks:allow comments
+          # are ignored: only a reviewed .gitleaksignore accepts a finding, after the secret is revoked.
+          - script: |
+              set -euo pipefail
+              archive="gitleaks_8.30.1_linux_x64.tar.gz"
+              cd "$(Agent.TempDirectory)"
+              curl --fail --silent --show-error --location --remote-name \
+                "https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/$archive"
+              echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  $archive" | sha256sum --check --strict
+              tar --extract --gzip --file "$archive" gitleaks
+              cd "$(Build.SourcesDirectory)"
+              if ! "$(Agent.TempDirectory)/gitleaks" git --redact --no-banner --ignore-gitleaks-allow --verbose; then
+                echo "##vso[task.logissue type=error]A secret is in the code or its history. Revoke it, then follow AGENTS.md."
+                exit 1
+              fi
+            displayName: Find secrets
+
           - script: |
               set -euo pipefail
               url="$(System.CollectionUri)$(System.TeamProjectId)/_apis/git/repositories/$(Build.Repository.ID)/pullRequests/$(System.PullRequest.PullRequestId)/workitems?api-version=7.1"
