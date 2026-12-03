@@ -4,6 +4,15 @@
     "displayName": "Madar",
     "schema": "madar",
     "environment": "prod",
-    "appRoles": ["Madar.Admin"]
+    "appRoles": [
+      "Madar.Admin"
+    ]
+  },
+  {
+    "name": "welcome",
+    "displayName": "welcome",
+    "schema": "welcome",
+    "environment": "test",
+    "appRoles": []
   }
 ]
