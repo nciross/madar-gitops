@@ -4,12 +4,16 @@
 # Run by an administrator of both the organization and the subscription. Safe to run again.
 set -euo pipefail
 
+# Git Bash on Windows would rewrite federated subjects such as /eid1/... into Windows paths.
+export MSYS_NO_PATHCONV=1
+
 organization=${1:-madar-factory}
 project=${2:-Madar}
 platform_group=rg-madar-factory
 devops=499b84ac-1321-427f-aa17-267ca6975798
 api="https://dev.azure.com/$organization"
 work=$(mktemp -d)
+if command -v cygpath > /dev/null; then work=$(cygpath -m "$work"); fi
 
 call() { # method, path, optional JSON body, optional JMESPath query
   local body=() query=()
