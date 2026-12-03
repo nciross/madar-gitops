@@ -7,7 +7,7 @@ Deployment state and infrastructure of `madar`. Application code lives in its ow
 - `pipelines/deploy.sh` migrates the database before it starts the new version. If the migration fails, the running version stays.
 - Never put a secret in this repository, in a Bicep parameter or in a variable group. The app uses its managed identity for the database, the registry and Key Vault, so it needs no password. A secret for an outside service goes in Key Vault.
 - Never change Azure resources by hand. Change this repository.
-- Every pull request links an Azure Boards work item.
+- Every pull request links an Azure Boards work item. `platform/devops.sh` enforces it on `main` of `madar`, `madar-gitops` and `madar-template`, with each repository's pipeline as a blocking check. Only the build service may push past those policies, on `madar-gitops` `main`, to deliver a version.
 
 Check a change: `az bicep build --file main.bicep --stdout`
 

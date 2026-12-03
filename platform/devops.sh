@@ -133,6 +133,35 @@ call post "$api/_apis/accesscontrolentries/$git_namespace?api-version=7.1" "{
   \"accessControlEntries\": [ { \"descriptor\": \"$build_service\", \"allow\": $contribute_and_tag, \"deny\": 0 } ]
 }" 'length(value)' > /dev/null
 
+# Madar's own repositories follow the rule Madar gives every app: main changes only through a pull
+# request that links a work item and whose pipeline passed.
+require_work_item=40e92b44-2fe1-4dd6-b3d8-74a9c21d0c6e
+build_validation=0609b952-1397-4640-95ec-e00a01b2c241
+policies=$(call get "$api/$project/_apis/policy/configurations?api-version=7.1" '' \
+  "value[].join(':', [type.id, to_string(settings.scope[0].repositoryId), to_string(settings.scope[0].refName)])")
+policy() { # type, repository id, JSON settings without scope
+  if ! grep -qx "$1:$2:refs/heads/main" <<< "$policies"; then
+    call post "$api/$project/_apis/policy/configurations?api-version=7.1" "{
+      \"isEnabled\": true, \"isBlocking\": true, \"type\": { \"id\": \"$1\" },
+      \"settings\": { $3 \"scope\": [ { \"repositoryId\": \"$2\", \"refName\": \"refs/heads/main\", \"matchKind\": \"Exact\" } ] }
+    }" id > /dev/null
+  fi
+}
+for repository in madar madar-gitops madar-template; do
+  repository_id=$(call get "$api/$project/_apis/git/repositories/$repository?api-version=7.1" '' id)
+  policy "$require_work_item" "$repository_id" ''
+  policy "$build_validation" "$repository_id" "\"buildDefinitionId\": ${pipeline_ids[$repository]},
+    \"displayName\": \"$repository\", \"queueOnSourceUpdateOnly\": true, \"validDuration\": 0,"
+done
+
+# CI delivers each Madar version by pushing its image tag to madar-gitops main, so the build service
+# may push past those policies there, and only there. Branch names are UTF-16LE in hex: main.
+policy_exempt=128 # PolicyExempt: bypass policies when pushing
+call post "$api/_apis/accesscontrolentries/$git_namespace?api-version=7.1" "{
+  \"token\": \"repoV2/$project_id/$gitops_repository/refs/heads/6d00610069006e00\", \"merge\": true,
+  \"accessControlEntries\": [ { \"descriptor\": \"$build_service\", \"allow\": $policy_exempt, \"deny\": 0 } ]
+}" 'length(value)' > /dev/null
+
 # Madar creates repositories, pipelines, branch policies and work items for every app.
 madar=$(az identity show --resource-group rg-madar-prod --name id-madar-prod --query principalId --output tsv | tr -d '\r')
 call post "https://vsaex.dev.azure.com/$organization/_apis/serviceprincipalentitlements?api-version=7.1-preview.1" "{
