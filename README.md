@@ -23,3 +23,7 @@ bash platform/devops.sh                 # service connections, pipelines, polici
 ```
 
 Designed and built by **Mohamed Ncir**.
+
+## License
+
+[MIT](LICENSE)
