@@ -24,6 +24,6 @@ Only this repository has `platform/`. It creates what all projects share, and wh
 | `database-job.bicep` | Job that runs `provision-databases` from Madar's image: one database role per project, limited to its schema |
 
 - Adding a project means adding an entry to `projects.json` in a pull request. Madar opens that pull request itself when a project is built for the first time. `name` and `schema` must be unique.
-- The `madar-platform` service connection needs Owner on the subscription and the Microsoft Graph permission `Application.ReadWrite.OwnedBy`. Project connections need only Contributor on their own resource group and permission to join the Container Apps environment.
+- The `madar-factory` service connection needs Owner on the subscription and the Microsoft Graph permission `Application.ReadWrite.OwnedBy`. Project connections need only Contributor on their own resource group and permission to join the Container Apps environment.
 - On the very first run the image does not exist yet, so database roles are skipped and the deploy stage fails. Madar's first build starts the pipeline again, and then it succeeds.
 - People get `Madar.Admin` by assignment in Entra ID; it is not automated, because that would let the pipeline grant any role.

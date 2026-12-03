@@ -45,7 +45,7 @@ stages:
                 - task: AzureCLI@2
                   displayName: Update the platform
                   inputs:
-                    azureSubscription: madar-platform
+                    azureSubscription: madar-factory
                     scriptType: bash
                     scriptLocation: inlineScript
                     inlineScript: bash platform/deploy.sh francecentral

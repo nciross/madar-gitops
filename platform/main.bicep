@@ -13,7 +13,7 @@ param databaseSku { name: string, tier: string } = { name: 'Standard_B1ms', tier
 param databaseLocation string = 'northeurope'
 
 @description('Azure DevOps organization where Madar creates the projects.')
-param devOpsOrganization string = 'madar-platform'
+param devOpsOrganization string = 'madar-factory'
 
 @description('Model that writes the applications.')
 param aiModel { name: string, version: string } = { name: 'gpt-5-nano', version: '2025-08-07' }
@@ -31,7 +31,7 @@ var madarTags = {
 }
 
 resource group 'Microsoft.Resources/resourceGroups@2024-03-01' = {
-  name: 'rg-madar-platform'
+  name: 'rg-madar-factory'
   location: location
 }
 
