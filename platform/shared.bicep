@@ -1,13 +1,16 @@
 param location string
 param databaseSku { name: string, tier: string }
 
+@description('The smallest database size is not offered to every subscription in every region.')
+param databaseLocation string
+
 var suffix = uniqueString(resourceGroup().id)
 var databaseName = 'appdb'
 
 resource logs 'Microsoft.OperationalInsights/workspaces@2023-09-01' = {
   name: 'log-madar'
   location: location
-  properties: { sku: { name: 'PerGB2018' }, retentionInDays: 90 }
+  properties: { sku: { name: 'PerGB2018' }, retentionInDays: 30 }
 }
 
 resource registry 'Microsoft.ContainerRegistry/registries@2023-07-01' = {
@@ -17,47 +20,10 @@ resource registry 'Microsoft.ContainerRegistry/registries@2023-07-01' = {
   properties: { adminUserEnabled: false }
 }
 
-resource network 'Microsoft.Network/virtualNetworks@2023-11-01' = {
-  name: 'vnet-madar'
-  location: location
-  properties: {
-    addressSpace: { addressPrefixes: ['10.20.0.0/16'] }
-    subnets: [
-      {
-        name: 'apps'
-        properties: {
-          addressPrefix: '10.20.0.0/23'
-          delegations: [{ name: 'apps', properties: { serviceName: 'Microsoft.App/environments' } }]
-        }
-      }
-      {
-        name: 'database'
-        properties: {
-          addressPrefix: '10.20.2.0/28'
-          delegations: [{ name: 'database', properties: { serviceName: 'Microsoft.DBforPostgreSQL/flexibleServers' } }]
-        }
-      }
-    ]
-  }
-}
-
-resource zone 'Microsoft.Network/privateDnsZones@2020-06-01' = {
-  name: 'madar.private.postgres.database.azure.com'
-  location: 'global'
-}
-
-resource zoneLink 'Microsoft.Network/privateDnsZones/virtualNetworkLinks@2020-06-01' = {
-  parent: zone
-  name: 'madar'
-  location: 'global'
-  properties: { registrationEnabled: false, virtualNetwork: { id: network.id } }
-}
-
 resource containers 'Microsoft.App/managedEnvironments@2024-03-01' = {
   name: 'cae-madar'
   location: location
   properties: {
-    vnetConfiguration: { infrastructureSubnetId: network.properties.subnets[0].id }
     workloadProfiles: [{ name: 'Consumption', workloadProfileType: 'Consumption' }]
     appLogsConfiguration: { destination: 'azure-monitor' }
   }
@@ -82,22 +48,25 @@ module databaseAdminPull 'access.bicep' = {
   params: { registryName: registry.name, principalId: databaseAdmin.properties.principalId }
 }
 
-// Private network only, Microsoft Entra sign-in only: there is no password to leak.
+// Microsoft Entra sign-in only, and TLS is required: there is no password to leak. A private network would add
+// a load balancer and public IP addresses to the bill, so the server is reachable from Azure services instead.
 resource server 'Microsoft.DBforPostgreSQL/flexibleServers@2024-08-01' = {
-  name: 'psql-madar-${suffix}'
-  location: location
+  name: 'psql-madar-${uniqueString(resourceGroup().id, databaseLocation)}'
+  location: databaseLocation
   sku: databaseSku
   properties: {
     version: '17'
     storage: { storageSizeGB: 32, autoGrow: 'Enabled' }
-    backup: { backupRetentionDays: 14, geoRedundantBackup: 'Disabled' }
+    backup: { backupRetentionDays: 7, geoRedundantBackup: 'Disabled' }
     authConfig: { activeDirectoryAuth: 'Enabled', passwordAuth: 'Disabled', tenantId: tenant().tenantId }
-    network: {
-      delegatedSubnetResourceId: network.properties.subnets[1].id
-      privateDnsZoneArmResourceId: zone.id
-    }
+    network: { publicNetworkAccess: 'Enabled' }
   }
-  dependsOn: [zoneLink]
+}
+
+resource fromAzure 'Microsoft.DBforPostgreSQL/flexibleServers/firewallRules@2024-08-01' = {
+  parent: server
+  name: 'AllowAzureServices'
+  properties: { startIpAddress: '0.0.0.0', endIpAddress: '0.0.0.0' }
 }
 
 module serverAdmin 'database-admin.bicep' = {
@@ -107,12 +76,14 @@ module serverAdmin 'database-admin.bicep' = {
     principalId: databaseAdmin.properties.principalId
     principalName: databaseAdmin.name
   }
+  // The server accepts one change at a time.
+  dependsOn: [database]
 }
 
 resource database 'Microsoft.DBforPostgreSQL/flexibleServers/databases@2024-08-01' = {
   parent: server
   name: databaseName
-  dependsOn: [serverAdmin]
+  dependsOn: [fromAzure]
 }
 
 output registryName string = registry.name
@@ -128,4 +99,5 @@ output platformTags object = {
   containerEnvironmentId: containers.id
   databaseHost: server.properties.fullyQualifiedDomainName
   databaseName: databaseName
+  appsDomain: containers.properties.defaultDomain
 }

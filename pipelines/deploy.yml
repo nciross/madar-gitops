@@ -48,7 +48,7 @@ stages:
                     azureSubscription: madar-platform
                     scriptType: bash
                     scriptLocation: inlineScript
-                    inlineScript: bash platform/deploy.sh westeurope
+                    inlineScript: bash platform/deploy.sh francecentral
 
   - stage: deploy
     condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'))

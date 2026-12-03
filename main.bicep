@@ -14,6 +14,9 @@ param imageTag string
 @description('The pipeline first runs with false, migrates the database, then runs with true.')
 param deployApp bool = true
 
+@description('0 costs nothing while nobody uses the application; the first visit then takes a few seconds.')
+param minReplicas int = 0
+
 param location string = resourceGroup().location
 
 // Created by the Madar platform, with the app registration, the database role and all permissions.
@@ -35,6 +38,10 @@ var settings = [
     name: 'ConnectionStrings__appdb'
     value: 'Host=${platform.databaseHost};Database=${platform.databaseName};Username=${identity.name};SSL Mode=VerifyFull'
   }
+  { name: 'Platform__AppsDomain', value: platform.appsDomain }
+  { name: 'Platform__DevOpsOrganization', value: platform.?devOpsOrganization ?? '' }
+  { name: 'Platform__AiEndpoint', value: platform.?aiEndpoint ?? '' }
+  { name: 'Platform__AiDeployment', value: platform.?aiDeployment ?? '' }
   { name: 'ASPNETCORE_FORWARDEDHEADERS_ENABLED', value: 'true' }
 ]
 var registries = [{ server: platform.registry, identity: identity.id }]
@@ -82,7 +89,7 @@ resource app 'Microsoft.App/containerApps@2024-03-01' = if (deployApp) {
           ]
         }
       ]
-      scale: { minReplicas: environment == 'prod' ? 1 : 0, maxReplicas: 3 }
+      scale: { minReplicas: minReplicas, maxReplicas: 3 }
     }
   }
 }
