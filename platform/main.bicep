@@ -72,6 +72,7 @@ module pipelineIdentities 'pipeline-identities.bicep' = {
     containerEnvironmentName: last(split(shared.outputs.platformTags.containerEnvironmentId, '/'))
     environmentUserRoleId: environmentUser.id
     environments: environments
+    logAnalyticsWorkspaceId: shared.outputs.logAnalyticsWorkspaceId
   }
 }
 
@@ -166,3 +167,4 @@ module databaseJob 'database-job.bicep' = if (!empty(imageTag)) {
 
 output registryName string = shared.outputs.registryName
 output connections array = pipelineIdentities.outputs.connections
+output pipelineVaultName string = pipelineIdentities.outputs.vaultName

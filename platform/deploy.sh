@@ -13,8 +13,9 @@ if [[ -n $registry ]] && az acr repository show --name "$registry" --image "mada
   image_tag=$tag
 fi
 
-# Purge protection keeps a deleted project vault's name for 90 days: recover it so the deployment reuses it.
-projects=$(node -e 'for (const p of require("./platform/projects.json")) console.log(`rg-${p.name}-${p.environment}`)')
+# Purge protection keeps a deleted vault's name for 90 days: recover it so the deployment reuses it.
+# The platform's own group holds the pipeline vault.
+projects="$group $(node -e 'for (const p of require("./platform/projects.json")) console.log(`rg-${p.name}-${p.environment}`)')"
 for project_group in $projects; do
   for vault in $(az keyvault list-deleted --query "[?contains(properties.vaultId, '/resourceGroups/$project_group/')].name" --output tsv | tr -d '\r'); do
     az group create --name "$project_group" --location "$location" --output none
