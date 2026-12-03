@@ -122,6 +122,17 @@ permit environment "${environment_ids[prod]}" "$only_gitops"
 gitops_repository=$(call get "$api/$project/_apis/git/repositories/madar-gitops?api-version=7.1" '' id)
 permit repository "$project_id.$gitops_repository" "{\"pipelines\": [{\"id\": ${pipeline_ids[madar]}, \"authorized\": true}]}"
 
+# CI tags each version and delivers it to the GitOps repository with the pipeline's own token.
+# Generated code never sees that token: the job that runs it holds no credentials.
+git_namespace=2e9eb7ed-3c0a-47d4-87c1-0ffdd275fd87
+contribute_and_tag=36 # GenericContribute (4) + CreateTag (32)
+build_service=$(az rest --method get --resource "$devops" --output tsv --query 'value[0].descriptor' \
+  --url "https://vssps.dev.azure.com/$organization/_apis/identities?searchFilter=General&filterValue=$project%20Build%20Service%20($organization)&api-version=7.1" | tr -d '\r')
+call post "$api/_apis/accesscontrolentries/$git_namespace?api-version=7.1" "{
+  \"token\": \"repoV2/$project_id\", \"merge\": true,
+  \"accessControlEntries\": [ { \"descriptor\": \"$build_service\", \"allow\": $contribute_and_tag, \"deny\": 0 } ]
+}" 'length(value)' > /dev/null
+
 # Madar creates repositories, pipelines, branch policies and work items for every app.
 madar=$(az identity show --resource-group rg-madar-prod --name id-madar-prod --query principalId --output tsv | tr -d '\r')
 call post "https://vsaex.dev.azure.com/$organization/_apis/serviceprincipalentitlements?api-version=7.1-preview.1" "{

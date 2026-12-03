@@ -50,6 +50,7 @@ resource registration 'Microsoft.Graph/applications@v1.0' = {
 
 resource enterpriseApplication 'Microsoft.Graph/servicePrincipals@v1.0' = {
   appId: registration.appId
+  owners: { relationships: ownerIds }
 }
 
 resource vault 'Microsoft.KeyVault/vaults@2023-07-01' = {
