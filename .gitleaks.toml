@@ -1,0 +1,9 @@
+# Every pipeline scans with gitleaks' default rules. This file only accepts what is public by nature;
+# changing it needs a reason in the pull request, like .gitleaksignore.
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Azure built-in role definition IDs are published by Microsoft, not secrets"
+regexTarget = "line"
+regexes = ['''RoleId\s*=\s*'[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}'\s*(//.*)?$''']
