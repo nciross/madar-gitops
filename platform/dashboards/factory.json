@@ -1,0 +1,162 @@
+{
+  "title": "Madar factory",
+  "description": "Madar and every app it built, from the platform's Log Analytics workspace.",
+  "uid": "madar-factory",
+  "tags": [
+    "madar"
+  ],
+  "timezone": "browser",
+  "editable": true,
+  "schemaVersion": 39,
+  "time": {
+    "from": "now-24h",
+    "to": "now"
+  },
+  "refresh": "5m",
+  "templating": {
+    "list": [
+      {
+        "name": "datasource",
+        "label": "Data source",
+        "type": "datasource",
+        "query": "grafana-azure-monitor-datasource"
+      },
+      {
+        "name": "workspace",
+        "label": "Log Analytics workspace resource ID",
+        "type": "textbox",
+        "query": ""
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "title": "Errors per app",
+      "type": "timeseries",
+      "datasource": {
+        "type": "grafana-azure-monitor-datasource",
+        "uid": "${datasource}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-azure-monitor-datasource",
+            "uid": "${datasource}"
+          },
+          "queryType": "Azure Log Analytics",
+          "azureLogAnalytics": {
+            "query": "ContainerAppConsoleLogs\n| where $__timeFilter(TimeGenerated) and (Log startswith \"fail:\" or Log startswith \"crit:\" or Log has_any ('\"LogLevel\":\"Error\"', '\"LogLevel\":\"Critical\"'))\n| summarize Errors = count() by bin(TimeGenerated, $__interval), ContainerAppName\n| order by TimeGenerated asc",
+            "resources": [
+              "${workspace}"
+            ],
+            "resultFormat": "time_series"
+          }
+        }
+      ],
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 12,
+        "h": 8
+      }
+    },
+    {
+      "id": 2,
+      "title": "Log lines per app",
+      "type": "timeseries",
+      "datasource": {
+        "type": "grafana-azure-monitor-datasource",
+        "uid": "${datasource}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-azure-monitor-datasource",
+            "uid": "${datasource}"
+          },
+          "queryType": "Azure Log Analytics",
+          "azureLogAnalytics": {
+            "query": "ContainerAppConsoleLogs\n| where $__timeFilter(TimeGenerated)\n| summarize Lines = count() by bin(TimeGenerated, $__interval), ContainerAppName\n| order by TimeGenerated asc",
+            "resources": [
+              "${workspace}"
+            ],
+            "resultFormat": "time_series"
+          }
+        }
+      ],
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 12,
+        "h": 8
+      }
+    },
+    {
+      "id": 3,
+      "title": "Deployments and restarts",
+      "type": "table",
+      "datasource": {
+        "type": "grafana-azure-monitor-datasource",
+        "uid": "${datasource}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-azure-monitor-datasource",
+            "uid": "${datasource}"
+          },
+          "queryType": "Azure Log Analytics",
+          "azureLogAnalytics": {
+            "query": "ContainerAppSystemLogs\n| where $__timeFilter(TimeGenerated)\n| where Reason has_any (\"Revision\", \"Restart\", \"Crash\", \"BackOff\", \"Failed\", \"Error\") or Type == \"Warning\"\n| project TimeGenerated, ContainerAppName, RevisionName, Type, Reason, Log\n| order by TimeGenerated desc\n| take 200",
+            "resources": [
+              "${workspace}"
+            ],
+            "resultFormat": "table"
+          }
+        }
+      ],
+      "gridPos": {
+        "x": 0,
+        "y": 8,
+        "w": 24,
+        "h": 8
+      }
+    },
+    {
+      "id": 4,
+      "title": "Latest errors",
+      "type": "table",
+      "datasource": {
+        "type": "grafana-azure-monitor-datasource",
+        "uid": "${datasource}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-azure-monitor-datasource",
+            "uid": "${datasource}"
+          },
+          "queryType": "Azure Log Analytics",
+          "azureLogAnalytics": {
+            "query": "ContainerAppConsoleLogs\n| where $__timeFilter(TimeGenerated) and (Log startswith \"fail:\" or Log startswith \"crit:\" or Log has_any ('\"LogLevel\":\"Error\"', '\"LogLevel\":\"Critical\"'))\n| project TimeGenerated, ContainerAppName, RevisionName, Log\n| order by TimeGenerated desc\n| take 200",
+            "resources": [
+              "${workspace}"
+            ],
+            "resultFormat": "table"
+          }
+        }
+      ],
+      "gridPos": {
+        "x": 0,
+        "y": 16,
+        "w": 24,
+        "h": 10
+      }
+    }
+  ]
+}
