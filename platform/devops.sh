@@ -44,6 +44,15 @@ for name in $(output 'o.connections.value.map(c => c.name).join(" ")'); do
         \"description\": \"Signs in as id-pipeline-$name, without a secret.\",
         \"projectReference\": { \"id\": \"$project_id\", \"name\": \"$project\" } } ]
     }" id)
+  else
+    # A recreated platform has new identities: point the existing connection at this one.
+    call get "$api/$project/_apis/serviceendpoint/endpoints/$id?api-version=7.1" > "$work/endpoint.json"
+    node -e 'const fs = require("fs"); const e = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
+      if (e.authorization.parameters.serviceprincipalid === process.argv[2]) process.exit(0);
+      e.authorization.parameters.serviceprincipalid = process.argv[2];
+      fs.writeFileSync(process.argv[1], JSON.stringify(e)); process.exit(3);' "$work/endpoint.json" "$client_id" \
+      || az rest --method put --resource "$devops" --headers "Content-Type=application/json" --output none \
+        --url "$api/_apis/serviceendpoint/endpoints/$id?api-version=7.1" --body "@$work/endpoint.json"
   fi
   endpoint_ids[$name]=$id
   read -r issuer subject < <(call get "$api/$project/_apis/serviceendpoint/endpoints/$id?api-version=7.1" '' \
