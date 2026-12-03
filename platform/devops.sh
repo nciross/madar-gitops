@@ -67,9 +67,10 @@ fi
 
 # Shared variables. None is a secret.
 registry=$(output 'o.registryName.value')
+pipeline_vault=$(output 'o.pipelineVaultName.value')
 group_body="{
   \"name\": \"madar-factory\", \"type\": \"Vsts\", \"description\": \"Public settings of the Madar platform.\",
-  \"variables\": { \"registryName\": { \"value\": \"$registry\" } },
+  \"variables\": { \"registryName\": { \"value\": \"$registry\" }, \"pipelineVaultName\": { \"value\": \"$pipeline_vault\" } },
   \"variableGroupProjectReferences\": [ { \"name\": \"madar-factory\",
     \"projectReference\": { \"id\": \"$project_id\", \"name\": \"$project\" } } ]
 }"
@@ -105,7 +106,8 @@ for entry in madar:pipelines/ci.yml madar-gitops:pipelines/deploy.yml madar-temp
 done
 
 # Who may use what. Every app pipeline may publish images and deploy to test. Only the
-# madar-gitops pipeline may change the platform or production.
+# madar-gitops pipeline may change the platform or production, and only Madar's own pipeline may
+# read the pipeline vault's tokens.
 permit() { # resource type, resource id, JSON authorization
   call patch "$api/$project/_apis/pipelines/pipelinePermissions/$1/$2?api-version=7.1-preview.1" "$3" '' > /dev/null
 }
@@ -115,6 +117,7 @@ permit endpoint "${endpoint_ids[madar-registry]}" "$everyone"
 permit endpoint "${endpoint_ids[madar-test]}" "$everyone"
 permit endpoint "${endpoint_ids[madar-factory]}" "$only_gitops"
 permit endpoint "${endpoint_ids[madar-prod]}" "$only_gitops"
+permit endpoint "${endpoint_ids[madar-quality]}" "{\"pipelines\": [{\"id\": ${pipeline_ids[madar]}, \"authorized\": true}]}"
 permit variablegroup "$group_id" "$everyone"
 permit environment "${environment_ids[test]}" "$everyone"
 permit environment "${environment_ids[platform]}" "$only_gitops"
