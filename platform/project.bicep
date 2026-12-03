@@ -1,6 +1,9 @@
 extension microsoftGraphV1
 
 param location string
+
+@description('Service principals that may update the app registration, such as the platform pipeline.')
+param ownerIds string[]
 param name string
 param displayName string
 param environment string
@@ -17,6 +20,7 @@ resource registration 'Microsoft.Graph/applications@v1.0' = {
   uniqueName: 'madar-${registrationName}'
   displayName: environment == 'prod' ? displayName : '${displayName} (${environment})'
   signInAudience: 'AzureADMyOrg'
+  owners: { relationships: ownerIds }
   identifierUris: [identifierUri]
   spa: { redirectUris: ['https://ca-${registrationName}.${defaultDomain}'] }
   api: {

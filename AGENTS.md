@@ -19,11 +19,12 @@ Only this repository has `platform/`. It creates what all projects share, and wh
 |---|---|
 | `shared.bicep` | PostgreSQL (Entra sign-in only, smallest size), container registry, Container Apps environment, logs |
 | `project.bicep` | Entra app registration for SSO (public client, roles, redirect address), Key Vault, audit log |
+| `pipeline-identities.bicep`, `project-deployer.bicep` | Identities behind the service connections, and each environment connection's access to its projects |
 | `identity.bicep`, `access.bicep` | Managed identity, and its permission to read secrets and pull images |
 | `ai.bicep` | Azure AI model for the builder, callable only by Madar's identity, no key |
 | `database-job.bicep` | Job that runs `provision-databases` from Madar's image: one database role per project, limited to its schema |
 
 - Adding a project means adding an entry to `projects.json` in a pull request. Madar opens that pull request itself when a project is built for the first time. `name` and `schema` must be unique.
-- The `madar-factory` service connection needs Owner on the subscription and the Microsoft Graph permission `Application.ReadWrite.OwnedBy`. Project connections need only Contributor on their own resource group and permission to join the Container Apps environment.
+- Service connections have no secret: each signs in as a managed identity `id-pipeline-<connection>` through workload identity federation. `madar-factory` (Owner on the subscription, Graph `Application.ReadWrite.OwnedBy`) and `madar-prod` are usable only by the `madar-gitops` pipeline. `madar-registry` (push images) and `madar-test` (Contributor on each test project's resource group, join the Container Apps environment) are usable by every pipeline. `platform/devops.sh` creates the connections, their federated credentials, the `madar-factory` variable group, environments, pipelines and Madar's access to the project; run it after `platform/deploy.sh` when a connection is added.
 - On the very first run the image does not exist yet, so database roles are skipped and the deploy stage fails. Madar's first build starts the pipeline again, and then it succeeds.
 - People get `Madar.Admin` by assignment in Entra ID; it is not automated, because that would let the pipeline grant any role.

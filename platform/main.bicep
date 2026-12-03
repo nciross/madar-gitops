@@ -46,11 +46,61 @@ resource projectGroups 'Microsoft.Resources/resourceGroups@2024-03-01' = [for pr
   location: location
 }]
 
+var environments = ['test', 'prod']
+var ownerRoleId = '8e3af657-a8ff-443c-a75c-2fe8c4bcb635'
+
+// Lets a pipeline place an app in the shared environment without managing it.
+resource environmentUser 'Microsoft.Authorization/roleDefinitions@2022-04-01' = {
+  name: guid(subscription().id, 'madar-container-environment-user')
+  properties: {
+    roleName: 'Madar Container Apps environment user'
+    description: 'Create container apps and jobs in a Container Apps environment.'
+    type: 'CustomRole'
+    assignableScopes: [subscription().id]
+    permissions: [
+      { actions: ['Microsoft.App/managedEnvironments/read', 'Microsoft.App/managedEnvironments/join/action'] }
+    ]
+  }
+}
+
+module pipelineIdentities 'pipeline-identities.bicep' = {
+  name: 'pipeline-identities'
+  scope: group
+  params: {
+    location: location
+    registryName: shared.outputs.registryName
+    containerEnvironmentName: last(split(shared.outputs.platformTags.containerEnvironmentId, '/'))
+    environmentUserRoleId: environmentUser.id
+    environments: environments
+  }
+}
+
+var factoryConnection = pipelineIdentities.outputs.connections[0]
+
+// The platform connection creates resource groups, identities, role assignments and app registrations.
+resource factoryOwner 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  name: guid(subscription().id, 'id-pipeline-madar-factory', ownerRoleId)
+  properties: {
+    principalId: factoryConnection.principalId
+    principalType: 'ServicePrincipal'
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', ownerRoleId)
+  }
+}
+
+module deployers 'project-deployer.bicep' = [for (project, i) in projects: {
+  name: 'deployer-${project.name}-${project.environment}'
+  scope: projectGroups[i]
+  params: {
+    principalId: pipelineIdentities.outputs.connections[2 + indexOf(environments, project.environment)].principalId
+  }
+}]
+
 module projectResources 'project.bicep' = [for (project, i) in projects: {
   name: 'project-${project.name}-${project.environment}'
   scope: projectGroups[i]
   params: {
     location: location
+    ownerIds: [factoryConnection.principalId]
     name: project.name
     displayName: project.displayName
     environment: project.environment
@@ -115,3 +165,4 @@ module databaseJob 'database-job.bicep' = if (!empty(imageTag)) {
 }
 
 output registryName string = shared.outputs.registryName
+output connections array = pipelineIdentities.outputs.connections

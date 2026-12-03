@@ -13,6 +13,15 @@ if [[ -n $registry ]] && az acr repository show --name "$registry" --image "mada
   image_tag=$tag
 fi
 
+# Purge protection keeps a deleted project vault's name for 90 days: recover it so the deployment reuses it.
+projects=$(node -e 'for (const p of require("./platform/projects.json")) console.log(`rg-${p.name}-${p.environment}`)')
+for project_group in $projects; do
+  for vault in $(az keyvault list-deleted --query "[?contains(properties.vaultId, '/resourceGroups/$project_group/')].name" --output tsv | tr -d '\r'); do
+    az group create --name "$project_group" --location "$location" --output none
+    az keyvault recover --name "$vault" --output none
+  done
+done
+
 az deployment sub create --name madar-factory --location "$location" --template-file platform/main.bicep \
   --parameters "location=$location" "imageTag=$image_tag" --output none
 
