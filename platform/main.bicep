@@ -106,6 +106,7 @@ module projectResources 'project.bicep' = [for (project, i) in projects: {
     displayName: project.displayName
     environment: project.environment
     appRoles: project.?appRoles ?? []
+    localRedirectUris: project.?localRedirectUris ?? []
     defaultDomain: shared.outputs.defaultDomain
     logAnalyticsWorkspaceId: shared.outputs.logAnalyticsWorkspaceId
   }
