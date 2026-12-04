@@ -6,6 +6,9 @@
     "environment": "prod",
     "appRoles": [
       "Madar.Admin"
+    ],
+    "localRedirectUris": [
+      "http://localhost:3000"
     ]
   },
   {

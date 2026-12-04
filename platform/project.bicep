@@ -8,6 +8,8 @@ param name string
 param displayName string
 param environment string
 param appRoles string[]
+@description('Where a developer runs the app on their own machine, so sign-in works there. Only Madar has one: generated apps never do.')
+param localRedirectUris string[] = []
 param defaultDomain string
 param logAnalyticsWorkspaceId string
 
@@ -22,7 +24,7 @@ resource registration 'Microsoft.Graph/applications@v1.0' = {
   signInAudience: 'AzureADMyOrg'
   owners: { relationships: ownerIds }
   identifierUris: [identifierUri]
-  spa: { redirectUris: ['https://ca-${registrationName}.${defaultDomain}'] }
+  spa: { redirectUris: concat(['https://ca-${registrationName}.${defaultDomain}'], localRedirectUris) }
   api: {
     requestedAccessTokenVersion: 2
     oauth2PermissionScopes: [
